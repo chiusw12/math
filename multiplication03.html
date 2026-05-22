@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>跨平台雙人乘法趣味挑戰</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
+            background-color: #1a202c;
+            color: #fff;
+            height: 100vh;
+            overflow: hidden;
+        }
+        /* Split Screen Layout */
+        .game-container {
+            display: flex;
+            width: 100vw;
+            height: 100vh;
+        }
+        .player-side {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px;
+            position: relative;
+            transition: background-color 0.3s ease;
+        }
+        #left-side {
+            background-color: #2b6cb0;
+            border-right: 4px solid #4a5568;
+        }
+        #right-side {
+            background-color: #dd6b20;
+        }
+        
+        /* Headers & UI */
+        .header {
+            text-align: center;
+            width: 100%;
+        }
+        .player-title {
+            font-size: 24px;
+            font-weight: bold;
+            margin: 0 0 5px 0;
+            letter-spacing: 2px;
+        }
+        .timer {
+            font-size: 20px;
+            font-family: monospace;
+            background: rgba(0,0,0,0.3);
+            padding: 5px 15px;
+            border-radius: 15px;
+            display: inline-block;
+        }
+
+        /* Traditional Column Multiplication Grid */
+        .math-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 50px);
+            grid-template-rows: repeat(4, 50px);
+            gap: 2px;
+            background-color: rgba(255,255,255,0.2);
+            padding: 3px;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+        .grid-cell {
+            background-color: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            font-family: monospace;
+            font-weight: bold;
+        }
+        .grid-cell.line-below {
+            border-bottom: 4px solid #fff;
+        }
+        .grid-cell.drop-zone {
+            background-color: rgba(255, 255, 255, 0.25);
+            border: 2px dashed #fff;
+            color: #fff;
+            transition: background 0.2s;
+            cursor: pointer;
+        }
+        .grid-cell.drop-zone.filled {
+            border: 2px solid #68d391;
+            background-color: rgba(104, 211, 145, 0.3);
+        }
+
+        /* Number Keypad / Drag items */
+        .number-bank {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+            width: 100%;
+            max-width: 320px;
+            background: rgba(0,0,0,0.2);
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 10px;
+        }
+        .drag-digit {
+            width: 48px;
+            height: 48px;
+            background-color: #fff;
+            color: #333;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            touch-action: none;
+            cursor: grab;
+        }
+        .drag-digit:active {
+            cursor: grabbing;
+            transform: scale(1.1);
+        }
+
+        /* Action Buttons */
+        .btn-submit {
+            padding: 12px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            background-color: #48bb78;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            box-shadow: 0 4px 0 #2f855a;
+            cursor: pointer;
+        }
+        .btn-submit:active {
+            transform: translateY(4px);
+            box-shadow: none;
+        }
+
+        /* Status Screens Overlays */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(26, 32, 44, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            text-align: center;
+            padding: 20px;
+        }
+        .overlay h2 { font-size: 32px; margin-bottom: 10px; line-height: 1.4; }
+        .overlay p { font-size: 20px; margin-bottom: 20px; color: #cbd5e0; }
+        
+        #start-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: #1a202c;
+            z-index: 100;
+        }
+        .start-btn {
+            padding: 20px 50px;
+            font-size: 28px;
+            background: #3182ce;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-weight: bold;
+            box-shadow: 0 6px 0 #2b6cb0;
+            cursor: pointer;
+        }
+        
+        .hidden { display: none !important; }
+        
+        /* Gentle Try-Again Prompt Pulse */
+        .try-again-pulse { animation: pulseBg 0.4s ease-in-out; }
+        @keyframes pulseBg {
+            0%, 100% { background-color: initial; }
+            50% { background-color: rgba(255, 255, 255, 0.15); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen" class="overlay">
+        <h1 style="font-size: 42px; margin-bottom: 10px; color: #ebf8ff;">雙人直式乘法趣味挑戰</h1>
+        <p style="font-size: 18px; max-width: 600px;">歡迎來到數學合作挑戰賽！拖曳下方數字填入空格，算完後按下檢查。讓我們一起練習，看誰能用最快的速度突破自己！</p>
+        <button class="start-btn" onclick="startGame()">出題開始 ➔</button>
+    </div>
+
+    <div class="game-container">
+        
+        <div id="left-side" class="player-side">
+            <div class="header">
+                <div class="player-title">小隊 1 (藍方)</div>
+                <div id="timer-left" class="timer">時間: 0.0秒</div>
+            </div>
+            
+            <div id="grid-left" class="math-grid"></div>
+            
+            <div class="number-bank" id="bank-left"></div>
+            <button class="btn-submit" onclick="checkAnswer('left')">檢查答案 ✓</button>
+            
+            <div id="overlay-left" class="overlay hidden">
+                <h2 id="status-title-left">算好囉！</h2>
+                <p id="status-desc-left">正在等夥伴算完，請稍候...</p>
+            </div>
+        </div>
+
+        <div id="right-side" class="player-side">
+            <div class="header">
+                <div class="player-title">小隊 2 (橘方)</div>
+                <div id="timer-right" class="timer">時間: 0.0秒</div>
+            </div>
+            
+            <div id="grid-right" class="math-grid"></div>
+            
+            <div class="number-bank" id="bank-right"></div>
+            <button class="btn-submit" onclick="checkAnswer('right')">檢查答案 ✓</button>
+            
+            <div id="overlay-right" class="overlay hidden">
+                <h2 id="status-title-right">算好囉！</h2>
+                <p id="status-desc-right">正在等夥伴算完，請稍候...</p>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const baseNumbers = [12, 20, 17, 34, 24, 32, 22, 33];
+        
+        let currentGame = {
+            num2Digit: 0,
+            num1Digit: 0,
+            correctAnswer: 0
+        };
+
+        let timers = {
+            left: { elapsed: 0, interval: null, active: false, finalTime: null },
+            right: { elapsed: 0, interval: null, active: false, finalTime: null }
+        };
+
+        function generateQuestion() {
+            const randBase = baseNumbers[Math.floor(Math.random() * baseNumbers.length)];
+            const randMultiplier = Math.floor(Math.random() * 5) + 1; 
+            
+            currentGame.num2Digit = randBase;
+            currentGame.num1Digit = randMultiplier;
+            currentGame.correctAnswer = randBase * randMultiplier;
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            generateQuestion();
+            
+            setupPlayerInterface('left');
+            setupPlayerInterface('right');
+            
+            startTimer('left');
+            startTimer('right');
+        }
+
+        function setupPlayerInterface(side) {
+            const grid = document.getElementById(`grid-${side}`);
+            grid.innerHTML = '';
+            
+            const numStr = currentGame.num2Digit.toString();
+            const topTens = numStr[0];
+            const topOnes = numStr[1];
+            const bottomOnes = currentGame.num1Digit.toString();
+            
+            // Row 0: Top number
+            createCell(grid, "", "");
+            createCell(grid, topTens, "");
+            createCell(grid, topOnes, "");
+            createCell(grid, "", "");
+
+            // Row 1: Bottom factor with line below
+            createCell(grid, "×", "line-below");
+            createCell(grid, "", "line-below");
+            createCell(grid, bottomOnes, "line-below");
+            createCell(grid, "", "line-below");
+
+            // Row 2 & 3: Answer Slots
+            createCell(grid, "", "drop-zone", side, "hundreds");
+            createCell(grid, "", "drop-zone", side, "tens");
+            createCell(grid, "", "drop-zone", side, "ones");
+            createCell(grid, "", ""); 
+
+            createCell(grid, "", "");
+            createCell(grid, "", "");
+            createCell(grid, "", "");
+            createCell(grid, "", "");
+
+            // Build Draggable Numbers Bank (0-9)
+            const bank = document.getElementById(`bank-${side}`);
+            bank.innerHTML = '';
+            for(let i=0; i<=9; i++) {
+                const digit = document.createElement('div');
+                digit.className = 'drag-digit';
+                digit.innerText = i;
+                digit.dataset.value = i;
+                
+                // IPAD TOUCH LISTENERS
+                digit.addEventListener('touchstart', handlePointerStart, { passive: false });
+                digit.addEventListener('touchmove', handlePointerMove, { passive: false });
+                digit.addEventListener('touchend', handlePointerEnd, { passive: false });
+                
+                // WINDOWS MOUSE LISTENERS
+                digit.addEventListener('mousedown', handlePointerStart);
+                
+                bank.appendChild(digit);
+            }
+        }
+
+        function createCell(parentGrid, text, className, side = '', zoneId = '') {
+            const cell = document.createElement('div');
+            cell.className = `grid-cell ${className}`;
+            cell.innerText = text;
+            if(zoneId) {
+                cell.id = `zone-${side}-${zoneId}`;
+                cell.dataset.zone = zoneId;
+                cell.addEventListener('click', () => {
+                    if(cell.classList.contains('filled')) {
+                        cell.innerText = '';
+                        cell.classList.remove('filled');
+                    }
+                });
+            }
+            parentGrid.appendChild(cell);
+        }
+
+        // --- CROSS-PLATFORM DRAG AND DROP HANDLING ---
+        let activeDragElement = null;
+        let cloneElement = null;
+
+        function handlePointerStart(e) {
+            const isTouch = e.type === 'touchstart';
+            activeDragElement = e.target;
+            const pointer = isTouch ? e.touches[0] : e;
+            
+            cloneElement = activeDragElement.cloneNode(true);
+            cloneElement.style.position = 'fixed';
+            cloneElement.style.left = `${pointer.clientX - 24}px`;
+            cloneElement.style.top = `${pointer.clientY - 24}px`;
+            cloneElement.style.opacity = '0.8';
+            cloneElement.style.zIndex = '1000';
+            cloneElement.style.pointerEvents = 'none';
+            document.body.appendChild(cloneElement);
+
+            if (!isTouch) {
+                window.addEventListener('mousemove', handlePointerMove);
+                window.addEventListener('mouseup', handlePointerEnd);
+            }
+        }
+
+        function handlePointerMove(e) {
+            if (!cloneElement) return;
+            const isTouch = e.type === 'touchmove';
+            if (isTouch) e.preventDefault(); 
+            
+            const pointer = isTouch ? e.touches[0] : e;
+            cloneElement.style.left = `${pointer.clientX - 24}px`;
+            cloneElement.style.top = `${pointer.clientY - 24}px`;
+        }
+
+        function handlePointerEnd(e) {
+            if (!cloneElement) return;
+            
+            const isTouch = e.type === 'touchend';
+            const pointer = isTouch ? e.changedTouches[0] : e;
+            
+            document.body.removeChild(cloneElement);
+            cloneElement = null;
+
+            const targetDropZone = document.elementFromPoint(pointer.clientX, pointer.clientY);
+            
+            if (targetDropZone && targetDropZone.classList.contains('drop-zone')) {
+                const parentSide = activeDragElement.parentElement.id.split('-')[1];
+                if(targetDropZone.id.includes(parentSide)) {
+                    targetDropZone.innerText = activeDragElement.dataset.value;
+                    targetDropZone.classList.add('filled');
+                }
+            }
+
+            if (!isTouch) {
+                window.removeEventListener('mousemove', handlePointerMove);
+                window.removeEventListener('mouseup', handlePointerEnd);
+            }
+            activeDragElement = null;
+        }
+
+        // --- TIMERS ---
+        function startTimer(side) {
+            timers[side].active = true;
+            timers[side].elapsed = 0;
+            timers[side].interval = setInterval(() => {
+                timers[side].elapsed += 0.1;
+                document.getElementById(`timer-${side}`).innerText = `時間: ${timers[side].elapsed.toFixed(1)}秒`;
+            }, 100);
+        }
+
+        function stopTimer(side) {
+            clearInterval(timers[side].interval);
+            timers[side].active = false;
+            timers[side].finalTime = timers[side].elapsed;
+        }
+
+        // --- POSITIVE FEEDBACK ANSWER VERIFICATION ---
+        function checkAnswer(side) {
+            const hundredVal = document.getElementById(`zone-${side}-hundreds`).innerText || "0";
+            const tenVal = document.getElementById(`zone-${side}-tens`).innerText || "0";
+            const oneVal = document.getElementById(`zone-${side}-ones`).innerText || "0";
+
+            const studentSubmission = parseInt(hundredVal + tenVal + oneVal, 10);
+
+            if(studentSubmission === currentGame.correctAnswer) {
+                stopTimer(side);
+                document.getElementById(`overlay-${side}`).classList.remove('hidden');
+                checkTournamentState();
+            } else {
+                // Encouraging feedback pulse rather than flashy red warnings
+                const playerPanel = document.getElementById(`${side}-side`);
+                playerPanel.classList.add('try-again-pulse');
+                setTimeout(() => playerPanel.classList.remove('try-again-pulse'), 400);
+            }
+        }
+
+        function checkTournamentState() {
+            if (!timers.left.active && !timers.right.active) {
+                let leftMsg = "";
+                let rightMsg = "";
+                
+                const tLeft = timers.left.finalTime;
+                const tRight = timers.right.finalTime;
+
+                // Celebrating speed neutrally and praising completion 
+                if (tLeft < tRight) {
+                    leftMsg = `🌟 太棒了！速度飛快！<br>解題用時: ${tLeft.toFixed(1)} 秒`;
+                    rightMsg = `👍 成功解題！做得好！<br>解題用時: ${tRight.toFixed(1)} 秒`;
+                } else if (tRight < tLeft) {
+                    rightMsg = `🌟 太棒了！速度飛快！<br>解題用時: ${tRight.toFixed(1)} 秒`;
+                    leftMsg = `👍 成功解題！做得好！<br>解題用時: ${tLeft.toFixed(1)} 秒`;
+                } else {
+                    leftMsg = `🙌 默契十足！同時完成！<br>用時: ${tLeft.toFixed(1)} 秒`;
+                    rightMsg = `🙌 默契十足！同時完成！<br>用時: ${tRight.toFixed(1)} 秒`;
+                }
+
+                showEndOverlay('left', leftMsg);
+                showEndOverlay('right', rightMsg);
+            }
+        }
+
+        function showEndOverlay(side, htmlMessage) {
+            document.getElementById(`status-title-` + side).innerHTML = htmlMessage;
+            document.getElementById(`status-desc-` + side).innerHTML = `<button onclick="resetMatch()" style="padding:12px 25px; font-size:18px; font-weight:bold; background:#3182ce; color:white; border:none; border-radius:6px; margin-top:15px; cursor:pointer; box-shadow: 0 4px 0 #2b6cb0;">下一題 ➔</button>`;
+        }
+
+        function resetMatch() {
+            document.getElementById('overlay-left').classList.add('hidden');
+            document.getElementById('overlay-right').classList.add('hidden');
+            
+            generateQuestion();
+            setupPlayerInterface('left');
+            setupPlayerInterface('right');
+            
+            startTimer('left');
+            startTimer('right');
+        }
+    </script>
+</body>
+</html>
